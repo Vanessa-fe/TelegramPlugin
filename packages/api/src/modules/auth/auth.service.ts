@@ -30,6 +30,12 @@ import { PostHogService } from '../posthog/posthog.service';
 import { PlatformSubscriptionService } from '../platform-subscription/platform-subscription.service';
 import { VipInvitationsService } from '../vip-invitations/vip-invitations.service';
 
+/**
+ * The access token expires every 15 minutes, so an active session refreshes
+ * several times an hour. Writing the visit once an hour is precise enough.
+ */
+const VISIT_RECORD_INTERVAL_MS = 60 * 60 * 1000;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -690,10 +696,40 @@ export class AuthService {
       return this.signTokens(this.buildPayload(user), tx);
     });
 
+    await this.recordVisit(user);
+
     return {
       ...tokens,
       user: this.sanitizeUser(user),
     };
+  }
+
+  /**
+   * A refresh means the user came back while still signed in: they didn't
+   * type a password, but they did use Sublynk. Store it as their last login,
+   * or a creator who stays signed in would look inactive in the admin
+   * dashboard and the daily Brevo inactivity sync would email them.
+   * A failure here must not sign the user out.
+   */
+  private async recordVisit(user: User): Promise<void> {
+    const now = new Date();
+    if (
+      user.lastLoginAt &&
+      now.getTime() - user.lastLoginAt.getTime() < VISIT_RECORD_INTERVAL_MS
+    ) {
+      return;
+    }
+
+    try {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: now },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not record the visit of user ${user.id}: ${(error as Error).message}`,
+      );
+    }
   }
 
   async logout(params: {

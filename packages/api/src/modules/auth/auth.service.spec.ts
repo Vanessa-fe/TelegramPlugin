@@ -863,7 +863,7 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() + 1000 * 60 * 60),
         revokedAt: null,
       });
-      mockPrismaService.user.findUnique.mockResolvedValue({
+      const user = {
         id: '1',
         email: 'test@example.com',
         isActive: true,
@@ -876,7 +876,12 @@ describe('AuthService', () => {
         lastLoginAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
-      });
+      };
+      mockPrismaService.user.findUnique.mockResolvedValue(user);
+      // The user has no organization yet: the refresh creates one and saves it
+      mockPrismaService.user.update.mockImplementation(
+        ({ data }: { data: object }) => Promise.resolve({ ...user, ...data }),
+      );
       mockPrismaService.refreshToken.update.mockResolvedValue({ id: 'rt-1' });
       mockPrismaService.refreshToken.create.mockResolvedValue({ id: 'rt-2' });
       mockJwtService.signAsync.mockResolvedValue('new-token');
@@ -885,6 +890,93 @@ describe('AuthService', () => {
 
       expect(result.accessToken).toBe('new-token');
       expect(result.user.email).toBe('test@example.com');
+    });
+
+    describe('last visit', () => {
+      const HOUR_MS = 60 * 60 * 1000;
+
+      const mockSignedInCreator = (lastLoginAt: Date | null) => {
+        mockJwtService.verifyAsync.mockResolvedValue({
+          sub: 'creator-1',
+          email: 'creator@example.com',
+          role: UserRole.ORG_ADMIN,
+          organizationId: 'org-1',
+        });
+        mockPrismaService.refreshToken.findUnique.mockResolvedValue({
+          id: 'rt-1',
+          userId: 'creator-1',
+          tokenHash: 'hash',
+          expiresAt: new Date(Date.now() + HOUR_MS),
+          revokedAt: null,
+        });
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          id: 'creator-1',
+          email: 'creator@example.com',
+          isActive: true,
+          role: UserRole.ORG_ADMIN,
+          passwordHash: 'hashed',
+          firstName: null,
+          lastName: null,
+          organizationId: 'org-1',
+          emailVerifiedAt: new Date(),
+          lastLoginAt,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+        mockPrismaService.refreshToken.update.mockResolvedValue({ id: 'rt-1' });
+        mockPrismaService.refreshToken.create.mockResolvedValue({ id: 'rt-2' });
+        mockJwtService.signAsync.mockResolvedValue('new-token');
+      };
+
+      /** The arguments of the only user.update call, the visit write */
+      const recordedVisit = () => {
+        expect(mockPrismaService.user.update).toHaveBeenCalledTimes(1);
+        const [[args]] = mockPrismaService.user.update.mock.calls as [
+          [{ where: { id: string }; data: { lastLoginAt: Date } }],
+        ];
+        return args;
+      };
+
+      it('records the visit as the last login when the last one is over an hour old', async () => {
+        mockSignedInCreator(new Date(Date.now() - 3 * 24 * HOUR_MS));
+        mockPrismaService.user.update.mockResolvedValue({});
+
+        await service.refresh('valid-refresh-token');
+
+        const { where, data } = recordedVisit();
+        expect(where).toEqual({ id: 'creator-1' });
+        expect(Date.now() - data.lastLoginAt.getTime()).toBeLessThan(5000);
+      });
+
+      it('records the visit when the user never had a last login', async () => {
+        mockSignedInCreator(null);
+        mockPrismaService.user.update.mockResolvedValue({});
+
+        await service.refresh('valid-refresh-token');
+
+        const { where, data } = recordedVisit();
+        expect(where).toEqual({ id: 'creator-1' });
+        expect(data.lastLoginAt).toBeInstanceOf(Date);
+      });
+
+      it('does not write again within the hour', async () => {
+        mockSignedInCreator(new Date(Date.now() - 20 * 60 * 1000));
+
+        await service.refresh('valid-refresh-token');
+
+        expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      });
+
+      it('keeps the user signed in when the visit cannot be recorded', async () => {
+        mockSignedInCreator(new Date(Date.now() - 2 * HOUR_MS));
+        mockPrismaService.user.update.mockRejectedValueOnce(
+          new Error('db down'),
+        );
+
+        const result = await service.refresh('valid-refresh-token');
+
+        expect(result.accessToken).toBe('new-token');
+      });
     });
 
     it('should throw UnauthorizedException for invalid refresh token', async () => {
