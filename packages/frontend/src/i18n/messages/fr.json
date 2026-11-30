@@ -3572,5 +3572,17 @@
       "productDescription": "Accédez à {productName} de {organizationName} : abonnement premium, paiements sécurisés et accès automatisé.",
       "productNotFoundTitle": "Produit introuvable"
     }
+  },
+  "subscriberPortalPage": {
+    "loading": "Ouverture de votre espace abonnement sécurisé…",
+    "invalid": {
+      "title": "Lien invalide",
+      "message": "Ce lien de gestion d'abonnement n'est pas valide ou n'est plus utilisable.",
+      "help": "Pour obtenir un nouveau lien, écrivez /abonnement au bot Telegram qui vous a envoyé votre accès, ou utilisez le lien de votre dernier e-mail de paiement."
+    },
+    "unavailable": {
+      "title": "Page momentanément indisponible",
+      "message": "Nous n'avons pas pu ouvrir la page de gestion de votre abonnement. Réessayez dans quelques minutes."
+    }
   }
 }

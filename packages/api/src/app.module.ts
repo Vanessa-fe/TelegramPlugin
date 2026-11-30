@@ -48,6 +48,7 @@ import { AdminDashboardModule } from './modules/admin-dashboard/admin-dashboard.
 import { VipInvitationsModule } from './modules/vip-invitations/vip-invitations.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { PostHogModule } from './modules/posthog/posthog.module';
+import { SubscriberPortalModule } from './modules/subscriber-portal/subscriber-portal.module';
 
 function findRepoRoot(startDir: string): string {
   let dir = startDir;
@@ -170,6 +171,7 @@ function resolveEnvFiles(): string[] {
     VipInvitationsModule,
     TicketsModule,
     PostHogModule,
+    SubscriberPortalModule,
   ],
   controllers: [AppController],
   providers: [

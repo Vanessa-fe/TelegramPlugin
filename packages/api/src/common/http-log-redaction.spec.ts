@@ -159,4 +159,12 @@ describe('redactUrlSecrets', () => {
       '/coupons?promocode=SUMMER',
     );
   });
+
+  it('redacts the subscriber portal token from the path', () => {
+    expect(
+      redactUrlSecrets(
+        '/subscriber-portal/session/0b6f3a2e-1c4d-4e5f-8a9b-0c1d2e3f4a5b.c2lnbmF0dXJl',
+      ),
+    ).toBe('/subscriber-portal/session/[Redacted]');
+  });
 });

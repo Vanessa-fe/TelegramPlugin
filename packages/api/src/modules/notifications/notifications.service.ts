@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import * as Brevo from '@getbrevo/brevo';
 import type { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  buildSubscriberPortalUrl,
+  isStripeManagedSubscription,
+} from '../../common/subscriber-portal-link';
 
 export interface NotificationPayload {
   customerId: string;
@@ -174,6 +178,7 @@ export class NotificationsService implements OnModuleInit {
         currency,
         planName,
         formattedAmount: this.formatAmount(amount, currency),
+        manageUrl: await this.subscriberPortalUrlFor(subscriptionId),
       },
     });
   }
@@ -189,8 +194,43 @@ export class NotificationsService implements OnModuleInit {
       type: NotificationType.PAYMENT_FAILED,
       data: {
         reason,
+        manageUrl: await this.subscriberPortalUrlFor(subscriptionId),
       },
     });
+  }
+
+  /**
+   * "Gérer ou résilier mon abonnement" link (Stripe customer portal), for
+   * recurring Stripe subscriptions only. A missing link never blocks the
+   * notification.
+   */
+  private async subscriberPortalUrlFor(
+    subscriptionId: string,
+  ): Promise<string | null> {
+    try {
+      const subscription = await this.prisma.subscription.findUnique({
+        where: { id: subscriptionId },
+        select: {
+          externalId: true,
+          organization: { select: { stripeAccountId: true } },
+        },
+      });
+      if (
+        !subscription ||
+        !isStripeManagedSubscription(
+          subscription,
+          subscription.organization.stripeAccountId,
+        )
+      ) {
+        return null;
+      }
+      return buildSubscriberPortalUrl(this.config, subscriptionId);
+    } catch (error) {
+      this.logger.warn(
+        `Could not build the subscriber portal link for subscription ${subscriptionId}: ${(error as Error).message}`,
+      );
+      return null;
+    }
   }
 
   async sendAccessGranted(
@@ -619,10 +659,7 @@ export class NotificationsService implements OnModuleInit {
     });
     const periodLabel = `${dateFormat.format(data.periodStart)} → ${dateFormat.format(data.periodEnd)}`;
 
-    const listOrEmpty = (
-      items: string[],
-      emptyLabel: string,
-    ): string =>
+    const listOrEmpty = (items: string[], emptyLabel: string): string =>
       items.length > 0
         ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
         : `<p><em>${emptyLabel}</em></p>`;
@@ -859,6 +896,8 @@ export class NotificationsService implements OnModuleInit {
     type: NotificationType,
     data?: Record<string, unknown>,
   ): NotificationTemplate {
+    const manageUrl =
+      typeof data?.manageUrl === 'string' ? data.manageUrl : null;
     const templates: Record<NotificationType, NotificationTemplate> = {
       [NotificationType.PAYMENT_SUCCESS]: {
         subject: 'Paiement confirmé',
@@ -866,9 +905,10 @@ export class NotificationsService implements OnModuleInit {
           <h1>Paiement confirmé</h1>
           <p>Votre paiement de ${data?.formattedAmount || ''} pour le plan "${data?.planName || ''}" a été traité avec succès.</p>
           <p>Merci pour votre confiance !</p>
+          ${manageUrl ? `<p><a href="${manageUrl}">Gérer ou résilier mon abonnement</a></p>` : ''}
         `,
-        telegramMessage: `✅ <b>Paiement confirmé</b>\n\nVotre paiement de ${data?.formattedAmount || ''} pour le plan "${data?.planName || ''}" a été traité avec succès.\n\nMerci pour votre confiance !`,
-        discordMessage: `✅ **Paiement confirmé**\n\nVotre paiement de ${data?.formattedAmount || ''} pour le plan "${data?.planName || ''}" a été traité avec succès.\n\nMerci pour votre confiance !`,
+        telegramMessage: `✅ <b>Paiement confirmé</b>\n\nVotre paiement de ${data?.formattedAmount || ''} pour le plan "${data?.planName || ''}" a été traité avec succès.\n\nMerci pour votre confiance !${manageUrl ? `\n\n⚙️ <a href="${manageUrl}">Gérer ou résilier mon abonnement</a>` : ''}`,
+        discordMessage: `✅ **Paiement confirmé**\n\nVotre paiement de ${data?.formattedAmount || ''} pour le plan "${data?.planName || ''}" a été traité avec succès.\n\nMerci pour votre confiance !${manageUrl ? `\n\nGérer ou résilier mon abonnement : ${manageUrl}` : ''}`,
       },
 
       [NotificationType.PAYMENT_FAILED]: {
@@ -878,9 +918,10 @@ export class NotificationsService implements OnModuleInit {
           <p>Nous n'avons pas pu traiter votre paiement.</p>
           <p>Raison : ${data?.reason || 'Erreur inconnue'}</p>
           <p>Veuillez mettre à jour vos informations de paiement pour maintenir votre accès.</p>
+          ${manageUrl ? `<p><a href="${manageUrl}">Mettre à jour ma carte ou résilier mon abonnement</a></p>` : ''}
         `,
-        telegramMessage: `❌ <b>Échec du paiement</b>\n\nNous n'avons pas pu traiter votre paiement.\nRaison : ${data?.reason || 'Erreur inconnue'}\n\nVeuillez mettre à jour vos informations de paiement.`,
-        discordMessage: `❌ **Échec du paiement**\n\nNous n'avons pas pu traiter votre paiement.\nRaison : ${data?.reason || 'Erreur inconnue'}\n\nVeuillez mettre à jour vos informations de paiement.`,
+        telegramMessage: `❌ <b>Échec du paiement</b>\n\nNous n'avons pas pu traiter votre paiement.\nRaison : ${data?.reason || 'Erreur inconnue'}\n\nVeuillez mettre à jour vos informations de paiement.${manageUrl ? `\n\n💳 <a href="${manageUrl}">Mettre à jour ma carte ou résilier</a>` : ''}`,
+        discordMessage: `❌ **Échec du paiement**\n\nNous n'avons pas pu traiter votre paiement.\nRaison : ${data?.reason || 'Erreur inconnue'}\n\nVeuillez mettre à jour vos informations de paiement.${manageUrl ? `\n\nMettre à jour ma carte ou résilier : ${manageUrl}` : ''}`,
       },
 
       [NotificationType.SUBSCRIPTION_RENEWED]: {
@@ -990,7 +1031,9 @@ export class NotificationsService implements OnModuleInit {
   private redactSensitiveUrls(body: string): string {
     // Redact token query parameters in URLs
     // Matches: ?token=xxx or &token=xxx
-    return body.replace(/([?&]token=)[A-Za-z0-9_-]+/gi, '$1[REDACTED]');
+    return body
+      .replace(/([?&]token=)[A-Za-z0-9_-]+/gi, '$1[REDACTED]')
+      .replace(/(\/abonnement\/)[A-Za-z0-9_.-]+/g, '$1[REDACTED]');
   }
 
   /**

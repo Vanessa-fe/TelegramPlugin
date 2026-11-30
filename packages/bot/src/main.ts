@@ -1,7 +1,7 @@
 import { config } from "dotenv";
 import { existsSync } from "node:fs";
 import { resolve, isAbsolute } from "node:path";
-import { API_CONSTANTS, Bot, GrammyError, HttpError } from "grammy";
+import { API_CONSTANTS, Bot, GrammyError, HttpError, InlineKeyboard } from "grammy";
 import type { ChatMember } from "grammy/types";
 import { fileURLToPath } from "node:url";
 import { argv, env as processEnv } from "node:process";
@@ -91,6 +91,24 @@ type TelegramLinkResponse = {
   invitesQueued: number;
   tokenStatus?: "linked" | "invalid" | "conflict";
 };
+
+type SubscriberSubscription = {
+  planName: string;
+  organizationName: string;
+  status: string;
+  manageUrl: string;
+};
+
+type SubscriberSubscriptionsResponse = {
+  subscriptions: SubscriberSubscription[];
+};
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
 const LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -218,7 +236,8 @@ export function createBot(config: BotConfig) {
     await ctx.reply(
       "👋 Bienvenue ! Votre accès sera géré automatiquement par la plateforme.\n\n" +
       "Si vous avez payé un abonnement, vérifiez que le nom d'utilisateur Telegram " +
-      "saisi lors de l'achat correspond bien à celui de ce compte."
+      "saisi lors de l'achat correspond bien à celui de ce compte.\n\n" +
+      "Pour gérer ou résilier un abonnement : /abonnement"
     );
   });
 
@@ -277,6 +296,68 @@ export function createBot(config: BotConfig) {
         "❌ Erreur lors de la création de la facture. Veuillez réessayer plus tard."
       );
     }
+  });
+
+  // Buyer self-service: link to the Stripe page where they can cancel at the
+  // end of the paid period or change their card
+  bot.command(["abonnement", "abonnements", "resilier"], async (ctx) => {
+    if (ctx.chat.type !== "private" || !ctx.from) {
+      return;
+    }
+
+    let subscriptions: SubscriberSubscription[];
+    try {
+      const result = await postApi<SubscriberSubscriptionsResponse>(
+        "/subscriber-portal/telegram",
+        { telegramUserId: String(ctx.from.id) }
+      );
+      subscriptions = result.subscriptions;
+    } catch (error) {
+      log('error', 'Error listing subscriber subscriptions', {
+        userId: ctx.from.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await ctx.reply(
+        "❌ Impossible de récupérer vos abonnements pour le moment. " +
+        "Réessayez dans quelques minutes."
+      );
+      return;
+    }
+
+    if (subscriptions.length === 0) {
+      await ctx.reply(
+        "Aucun abonnement en cours n'est associé à ce compte Telegram.\n\n" +
+        "Si vous avez payé avec un autre compte Telegram, utilisez le lien " +
+        "« Gérer ou résilier mon abonnement » de votre e-mail de confirmation " +
+        "de paiement."
+      );
+      return;
+    }
+
+    const keyboard = new InlineKeyboard();
+    const lines = subscriptions.map((subscription) => {
+      keyboard
+        .url(
+          subscriptions.length > 1
+            ? `Gérer : ${subscription.planName}`.slice(0, 64)
+            : "Gérer ou résilier mon abonnement",
+          subscription.manageUrl
+        )
+        .row();
+      const pastDue =
+        subscription.status === "PAST_DUE" ? " (paiement en attente)" : "";
+      return `• <b>${escapeHtml(subscription.planName)}</b> – ${escapeHtml(subscription.organizationName)}${pastDue}`;
+    });
+
+    await ctx.reply(
+      "📋 <b>Vos abonnements</b>\n\n" +
+        lines.join("\n") +
+        "\n\nLe bouton ouvre la page sécurisée de paiement (Stripe). Vous " +
+        "pouvez y résilier : l'accès reste actif jusqu'à la fin de la période " +
+        "déjà payée, sans nouveau prélèvement. Vous pouvez aussi y changer de " +
+        "carte.",
+      { parse_mode: "HTML", reply_markup: keyboard }
+    );
   });
 
   // Handle successful payments
@@ -550,6 +631,17 @@ export function createBot(config: BotConfig) {
 export async function startBot() {
   const config = loadEnv();
   const bot = createBot(config);
+
+  try {
+    await bot.api.setMyCommands(
+      [{ command: "abonnement", description: "Gérer ou résilier mon abonnement" }],
+      { scope: { type: "all_private_chats" } }
+    );
+  } catch (error) {
+    log('warn', 'Could not register bot commands', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 
   await bot.start({
     drop_pending_updates: true,

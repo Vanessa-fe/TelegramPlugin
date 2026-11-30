@@ -12,13 +12,14 @@ import { FastifyRequest } from 'fastify';
  * Authentication for these routes is handled by signature verification or secrets.
  *
  * - Stripe webhooks: authenticated via stripe-signature header
- * - Telegram Stars: authenticated via x-telegram-stars-secret header
+ * - Telegram Stars and bot calls: authenticated via x-telegram-stars-secret header
  */
 const WEBHOOK_ROUTES_EXCLUDED_FROM_CSRF = [
   '/webhooks/stripe',
   '/payments/telegram-stars/webhook',
   '/payments/telegram-stars/invoice',
   '/payments/telegram-stars/validate-pre-checkout',
+  '/subscriber-portal/telegram',
 ];
 
 /**

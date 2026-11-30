@@ -6,6 +6,7 @@
  * - Bearer tokens (JwtAccessStrategy falls back to the Authorization header)
  * - webhook credentials: stripe-signature and x-telegram-stars-secret
  * - the Google OAuth code/state on /auth/google/callback
+ * - the token of a buyer's "manage my subscription" link
  */
 export const HTTP_LOG_REDACT_PATHS = [
   'req.headers.cookie',
@@ -19,9 +20,12 @@ export const HTTP_LOG_REDACT_PATHS = [
 
 export const HTTP_LOG_REDACT_CENSOR = '[Redacted]';
 
-// A team invite token is enough to create the invited account
-// (POST /team/invites/accept), and it travels in the URL path.
-const SECRET_PATH_SEGMENT = /(\/team\/invites\/public\/)[^/?#]+/;
+// Tokens that travel in the URL path:
+// - a team invite token is enough to create the invited account
+//   (POST /team/invites/accept)
+// - a subscriber portal token opens the buyer's Stripe customer portal
+const SECRET_PATH_SEGMENT =
+  /(\/team\/invites\/public\/|\/subscriber-portal\/session\/)[^/?#]+/;
 const SECRET_QUERY_PARAM = /([?&](?:code|state)=)[^&#]*/g;
 
 export function redactUrlSecrets(url: string): string {

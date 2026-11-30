@@ -3566,5 +3566,17 @@
       "productDescription": "Access {productName} by {organizationName}: premium subscription, secure payments, and automated access delivery.",
       "productNotFoundTitle": "Product not found"
     }
+  },
+  "subscriberPortalPage": {
+    "loading": "Opening your secure subscription page…",
+    "invalid": {
+      "title": "Invalid link",
+      "message": "This subscription management link is not valid or can no longer be used.",
+      "help": "To get a new link, send /abonnement to the Telegram bot that gave you access, or use the link in your latest payment email."
+    },
+    "unavailable": {
+      "title": "Page temporarily unavailable",
+      "message": "We couldn't open your subscription management page. Please try again in a few minutes."
+    }
   }
 }
