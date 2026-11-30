@@ -111,6 +111,20 @@ const filterHelp: Record<CreatorFilter, string | null> = {
   suspended: "Comptes suspendus manuellement depuis le menu Actions.",
 };
 
+/** Same thresholds as the health score: orange after 14 days, red after 30 */
+const loginRecencyText: Record<HealthScoreLevel, string> = {
+  green: "text-gray-500",
+  orange: "text-orange-600",
+  red: "text-red-600",
+};
+
+function formatDaysAgo(days: number | null): string {
+  if (days === null) return "";
+  if (days <= 0) return "aujourd'hui";
+  if (days === 1) return "hier";
+  return `il y a ${days} j`;
+}
+
 /** Plain-language reasons behind an orange or red health score */
 function healthReasons(health: HealthScore): string[] {
   const { factors, daysSinceLogin, recentRevenueChange } = health;
@@ -459,7 +473,7 @@ export default function CreatorsPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-white">
-          <table className="min-w-[1500px] w-full">
+          <table className="min-w-[1650px] w-full">
             <thead>
               <tr className="border-b bg-gray-50">
                 <th className="px-6 py-4 text-left text-sm font-medium text-gray-500">
@@ -530,6 +544,12 @@ export default function CreatorsPage() {
                     <Activity className="h-4 w-4" />
                     Santé
                   </span>
+                </th>
+                <th
+                  className="px-6 py-4 text-left text-sm font-medium text-gray-500"
+                  title="Dernière connexion ou dernière visite avec une session déjà ouverte"
+                >
+                  Dernière connexion
                 </th>
                 <th className="px-6 py-4 text-left text-sm font-medium text-gray-500">
                   Inscrit le
@@ -719,6 +739,26 @@ export default function CreatorsPage() {
                         <p className="mt-1 max-w-[180px] text-xs text-gray-500">
                           {healthReasons(creator.healthScore)[0]}
                         </p>
+                      )}
+                    </td>
+                    <td className="px-6 py-4">
+                      {creator.healthScore.lastLoginAt ? (
+                        <>
+                          <p className="text-sm text-gray-900">
+                            {formatDate(creator.healthScore.lastLoginAt)}
+                          </p>
+                          <p
+                            className={`text-xs ${
+                              loginRecencyText[
+                                creator.healthScore.factors.loginRecency
+                              ]
+                            }`}
+                          >
+                            {formatDaysAgo(creator.healthScore.daysSinceLogin)}
+                          </p>
+                        </>
+                      ) : (
+                        <span className="text-sm text-gray-400">Jamais</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-600">

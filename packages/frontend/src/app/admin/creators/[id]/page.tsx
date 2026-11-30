@@ -369,6 +369,15 @@ export default function CreatorDetailPage() {
                   <Calendar className="h-4 w-4" />
                   Inscrit le {formatDate(creator.createdAt)}
                 </span>
+                <span
+                  className="flex items-center gap-1"
+                  title="Dernière connexion ou dernière visite avec une session déjà ouverte"
+                >
+                  <Clock className="h-4 w-4" />
+                  {creator.healthScore.lastLoginAt
+                    ? `Dernière connexion le ${formatDateTime(creator.healthScore.lastLoginAt)}`
+                    : "Jamais connecté"}
+                </span>
                 {creator.platformPlan && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700">
                     {creator.platformPlan}
@@ -657,6 +666,11 @@ export default function CreatorDetailPage() {
                   </span>
                 )}
               </div>
+              <p className="mt-2 text-xs text-gray-500">
+                {creator.healthScore.lastLoginAt
+                  ? `Le ${formatDate(creator.healthScore.lastLoginAt)}`
+                  : "Jamais connecté"}
+              </p>
             </div>
             <div className="rounded-lg border p-4">
               <p className="mb-2 text-sm text-gray-500">Activite</p>
