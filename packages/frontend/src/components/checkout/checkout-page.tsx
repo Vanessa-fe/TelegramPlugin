@@ -4,20 +4,20 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  getStoredAffiliateClickId,
+  getStoredAffiliateCode,
+  getVisitorId,
+  storeAffiliateClickId,
+  storeAffiliateCode,
+} from "@/lib/affiliate-tracking";
+import { affiliatesApi } from "@/lib/api/affiliates";
 import { billingApi } from "@/lib/api/billing";
 import { couponsApi } from "@/lib/api/coupons";
-import { affiliatesApi } from "@/lib/api/affiliates";
-import {
-  getVisitorId,
-  storeAffiliateCode,
-  storeAffiliateClickId,
-  getStoredAffiliateCode,
-  getStoredAffiliateClickId,
-} from "@/lib/affiliate-tracking";
 import type { PublicPlan, PublicProduct } from "@/lib/api/storefront";
-import type { ValidateCouponResult } from "@/types/coupon";
 import type { ValidateAffiliateResult } from "@/types/affiliate";
-import { Check, ShieldCheck, Star, Tag, Loader2, X } from "lucide-react";
+import type { ValidateCouponResult } from "@/types/coupon";
+import { Check, Loader2, ShieldCheck, Star, Tag, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -60,15 +60,18 @@ export function CheckoutPageContent({
 
   // Coupon and affiliate
   const [couponCode, setCouponCode] = useState("");
-  const [couponResult, setCouponResult] = useState<ValidateCouponResult | null>(null);
+  const [couponResult, setCouponResult] = useState<ValidateCouponResult | null>(
+    null,
+  );
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [affiliateCode, setAffiliateCode] = useState("");
-  const [affiliateResult, setAffiliateResult] = useState<ValidateAffiliateResult | null>(null);
+  const [affiliateResult, setAffiliateResult] =
+    useState<ValidateAffiliateResult | null>(null);
   const [validatingAffiliate, setValidatingAffiliate] = useState(false);
   const [affiliateClickId, setAffiliateClickId] = useState<string | null>(null);
 
   const isCheckoutReady = Boolean(
-    selectedPlan && telegramUsername && !submitting
+    selectedPlan && telegramUsername && !submitting,
   );
 
   const loadProduct = useCallback(async () => {
@@ -178,9 +181,14 @@ export function CheckoutPageContent({
           code: affiliateCode,
           organizationId: product.organization.id,
           visitorId,
-          landingPage: typeof window !== "undefined" ? window.location.href : undefined,
-          referrer: typeof document !== "undefined" ? document.referrer || undefined : undefined,
-          userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+          landingPage:
+            typeof window !== "undefined" ? window.location.href : undefined,
+          referrer:
+            typeof document !== "undefined"
+              ? document.referrer || undefined
+              : undefined,
+          userAgent:
+            typeof navigator !== "undefined" ? navigator.userAgent : undefined,
         });
 
         // Store the click ID and affiliate code
@@ -234,7 +242,8 @@ export function CheckoutPageContent({
           },
           couponCode: couponResult?.valid ? couponCode : undefined,
           affiliateCode: affiliateResult?.valid ? affiliateCode : undefined,
-          affiliateClickId: affiliateClickId || getStoredAffiliateClickId() || undefined,
+          affiliateClickId:
+            affiliateClickId || getStoredAffiliateClickId() || undefined,
         });
 
         // Redirect to Stripe checkout
@@ -356,50 +365,48 @@ export function CheckoutPageContent({
                       }`}
                       onClick={() => setSelectedPlan(plan)}
                     >
-                    {index === 0 && product.plans.length > 1 && (
-                      <div
-                        className="absolute -top-3 left-4 bg-purple-600 text-white text-xs px-3 py-1 rounded-full font-medium"
-                      >
-                        {t("popular")}
-                      </div>
-                    )}
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-lg font-semibold text-gray-900">
-                            {plan.name}
-                          </h3>
-                          {isSelected && (
-                            <Check className="h-5 w-5 text-purple-600" />
+                      {index === 0 && product.plans.length > 1 && (
+                        <div className="absolute -top-3 left-4 bg-purple-600 text-white text-xs px-3 py-1 rounded-full font-medium">
+                          {t("popular")}
+                        </div>
+                      )}
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-lg font-semibold text-gray-900">
+                              {plan.name}
+                            </h3>
+                            {isSelected && (
+                              <Check className="h-5 w-5 text-purple-600" />
+                            )}
+                          </div>
+                          {plan.description && (
+                            <p className="mt-1 text-sm text-gray-600">
+                              {plan.description}
+                            </p>
+                          )}
+                          <div className="mt-4">
+                            <span className="text-3xl font-bold text-gray-900">
+                              {formatPrice(plan.priceCents, plan.currency)}
+                            </span>
+                            <span className="text-gray-500 ml-2">
+                              {intervalLabels[plan.interval]}
+                            </span>
+                          </div>
+                          {plan.trialPeriodDays && (
+                            <p className="mt-2 text-sm text-green-600 font-medium">
+                              {t("freeTrial", { days: plan.trialPeriodDays })}
+                            </p>
+                          )}
+                          {plan.accessDurationDays && (
+                            <p className="mt-1 text-sm text-gray-500">
+                              {t("accessDuration", {
+                                days: plan.accessDurationDays,
+                              })}
+                            </p>
                           )}
                         </div>
-                        {plan.description && (
-                          <p className="mt-1 text-sm text-gray-600">
-                            {plan.description}
-                          </p>
-                        )}
-                        <div className="mt-4">
-                          <span className="text-3xl font-bold text-gray-900">
-                            {formatPrice(plan.priceCents, plan.currency)}
-                          </span>
-                          <span className="text-gray-500 ml-2">
-                            {intervalLabels[plan.interval]}
-                          </span>
-                        </div>
-                        {plan.trialPeriodDays && (
-                          <p className="mt-2 text-sm text-green-600 font-medium">
-                            {t("freeTrial", { days: plan.trialPeriodDays })}
-                          </p>
-                        )}
-                        {plan.accessDurationDays && (
-                          <p className="mt-1 text-sm text-gray-500">
-                            {t("accessDuration", {
-                              days: plan.accessDurationDays,
-                            })}
-                          </p>
-                        )}
                       </div>
-                    </div>
                     </Card>
                   );
                 })}
@@ -472,7 +479,9 @@ export function CheckoutPageContent({
                       type="button"
                       variant="outline"
                       onClick={validateCouponCode}
-                      disabled={!couponCode || !selectedPlan || validatingCoupon}
+                      disabled={
+                        !couponCode || !selectedPlan || validatingCoupon
+                      }
                       className="shrink-0"
                     >
                       {validatingCoupon ? (
@@ -499,7 +508,7 @@ export function CheckoutPageContent({
                               : t("coupon.discountAmount", {
                                   amount: formatPrice(
                                     couponResult.discountCents || 0,
-                                    selectedPlan?.currency || "EUR"
+                                    selectedPlan?.currency || "EUR",
                                   ),
                                 })}
                           </span>
@@ -630,7 +639,8 @@ export function CheckoutPageContent({
                             </span>
                             <span className="font-semibold text-green-600">
                               {formatPrice(
-                                selectedPlan.priceCents - couponResult.discountCents,
+                                selectedPlan.priceCents -
+                                  couponResult.discountCents,
                                 selectedPlan.currency,
                               )}
                             </span>
@@ -698,7 +708,7 @@ export function CheckoutPageContent({
             <p className="text-sm text-gray-400">
               Powered by{" "}
               <a
-                href="https://sublynk.com"
+                href="https://sublynk.fr"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-purple-600 hover:text-purple-700 font-medium"
