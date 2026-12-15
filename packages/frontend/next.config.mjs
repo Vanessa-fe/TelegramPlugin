@@ -3,12 +3,29 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig = {
+  // PostHog calls end with a slash (/e/, /flags/): without this, Next would
+  // answer them with a redirect before the /slk-r proxy below.
+  skipTrailingSlashRedirect: true,
   async rewrites() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002';
     return [
       {
         source: '/api/:path*',
         destination: `${apiUrl}/:path*`,
+      },
+      // PostHog proxy (same rules as netlify.toml, which still wins on Netlify).
+      // Needed when the site runs outside Netlify, e.g. on Coolify.
+      {
+        source: '/slk-r/static/:path*',
+        destination: 'https://eu-assets.i.posthog.com/static/:path*',
+      },
+      {
+        source: '/slk-r/array/:path*',
+        destination: 'https://eu-assets.i.posthog.com/array/:path*',
+      },
+      {
+        source: '/slk-r/:path*',
+        destination: 'https://eu.i.posthog.com/:path*',
       },
     ];
   },
