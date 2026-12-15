@@ -1,11 +1,36 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
+const monorepoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+// Anciennes adresses (avant : public/_redirects de Netlify) renvoyées vers le domaine principal
+const LEGACY_HOSTS = ["www.sublynk.fr", "sublynk.eu", "www.sublynk.eu"];
+
 const nextConfig = {
+  // Serveur Node autonome pour l'image Docker (voir packages/frontend/Dockerfile).
+  // Dans un monorepo, Next doit tracer les dépendances depuis la racine du repo.
+  output: "standalone",
+  outputFileTracingRoot: monorepoRoot,
+  // PostHog appelle des adresses qui finissent par « / » : sans ça, Next les redirigerait
+  skipTrailingSlashRedirect: true,
+  async redirects() {
+    return LEGACY_HOSTS.map((host) => ({
+      source: "/:path*",
+      has: [{ type: "host", value: host }],
+      destination: "https://sublynk.fr/:path*",
+      permanent: true,
+    }));
+  },
   async rewrites() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002';
     return [
+      // Relais PostHog (région UE) depuis le domaine du site (avant : netlify.toml)
+      { source: "/slk-r/static/:path*", destination: "https://eu-assets.i.posthog.com/static/:path*" },
+      { source: "/slk-r/array/:path*", destination: "https://eu-assets.i.posthog.com/array/:path*" },
+      { source: "/slk-r/:path*", destination: "https://eu.i.posthog.com/:path*" },
       {
         source: '/api/:path*',
         destination: `${apiUrl}/:path*`,
