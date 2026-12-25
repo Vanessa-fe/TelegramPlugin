@@ -62,7 +62,7 @@ export class NotificationsService implements OnModuleInit {
     this.brevoFromEmail =
       this.config.get<string>('BREVO_FROM_EMAIL') || 'noreply@example.com';
     this.brevoFromName =
-      this.config.get<string>('BREVO_FROM_NAME') || 'Telegram Plugin';
+      this.config.get<string>('BREVO_FROM_NAME') || 'Sublynk';
     const marketingListId = Number(
       this.config.get<string>('BREVO_MARKETING_LIST_ID'),
     );

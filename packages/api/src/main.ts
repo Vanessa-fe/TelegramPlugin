@@ -1,6 +1,7 @@
 import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
 import fastifyCookie from '@fastify/cookie';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import {
@@ -9,8 +10,16 @@ import {
 } from '@nestjs/platform-fastify';
 import fastifyRawBody from 'fastify-raw-body';
 import { AppModule } from './app.module';
+import { dropUnresolvedEnvReferences } from './common/env-references';
 
 async function bootstrap() {
+  const unresolvedEnvVars = dropUnresolvedEnvReferences();
+  if (unresolvedEnvVars.length > 0) {
+    new Logger('Env').warn(
+      `Unresolved {{...}} references ignored (check the shared variables in Coolify): ${unresolvedEnvVars.join(', ')}`,
+    );
+  }
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter(),

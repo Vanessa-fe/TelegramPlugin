@@ -25,6 +25,7 @@ import { env as processEnv, argv } from "node:process";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { hasOtherActiveAccess } from "./membership.js";
+import { dropUnresolvedEnvReferences } from "./env-references.js";
 
 const logger = pino({
   name: "worker",
@@ -133,6 +134,14 @@ if (envFile) {
   dotenv.config({ path: envFile });
 } else {
   dotenv.config();
+}
+
+const unresolvedEnvVars = dropUnresolvedEnvReferences(processEnv);
+if (unresolvedEnvVars.length > 0) {
+  logger.warn(
+    { variables: unresolvedEnvVars },
+    "Unresolved {{...}} references ignored (check the shared variables in Coolify)"
+  );
 }
 
 const baseEnv = BaseEnvSchema.parse(processEnv);
